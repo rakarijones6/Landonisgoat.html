@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Granny 3 Zero-Lag Controls</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #050505; font-family: monospace; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        canvas { display: block; width: 100%; height: 100%; background: #000; }
+        
+        /* High Priority UI Layout Layer */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .hud-text { position: absolute; top: 15px; left: 15px; color: #8a0303; font-size: 16px; font-weight: bold; text-shadow: 2px 2px 4px #000; line-height: 1.4; }
+        
+        /* Enhanced Grid Control Buttons Layout */
+        .control-pad { position: absolute; bottom: 30px; display: grid; grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 62px); gap: 12px; pointer-events: auto; }
+        #move-pad { left: 30px; }
+        #look-pad { right: 30px; }
+        
+        /* Direct Response Buttons Styling */
+        .btn { background: rgba(255, 255, 255, 0.2); border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 10px; color: #fff; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 20px; cursor: pointer; pointer-events: auto; }
+        .btn:active { background: rgba(255, 255, 255, 0.5); }
+        
+        /* Action Utility Layout */
+        #action-tray { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; pointer-events: auto; }
+        .action-btn { width: 90px; height: 62px; font-size: 11px; font-weight: bold; border-radius: 8px; text-shadow: 1px 1px 2px #000; }
+        #break-btn { background: rgba(138, 3, 3, 0.7); border: 2px solid #8a0303; color: #fff; display: none; }
+        #hide-btn { background: rgba(30, 100, 30, 0.7); border: 2px solid #1e641e; color: #fff; display: none; }
+        #shoot-btn { background: rgba(0, 100, 200, 0.7); border: 2px solid #0064c8; color: #fff; display: none; }
+        #flash-btn { background: rgba(180, 140, 10, 0.7); border: 2px solid #b48c0a; color: #fff; }
+
+        #ticker { position: absolute; bottom: 180px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.7); color: #d4af37; padding: 8px 16px; border-radius: 4px; font-size: 13px; font-weight: bold; text-shadow: 1px 1px 1px #000; text-align: center; pointer-events: none; }
+
+        /* Safe, High-Response Interactive Custom Menu Screen Overlay */
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(12, 12, 12, 0.96); z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #8a0303; pointer-events: auto; }
+        .menu-box { background: #111; border: 3px solid #8a0303; padding: 30px; border-radius: 8px; width: 320px; text-align: center; box-shadow: 0 0 15px rgba(138,3,3,0.5); pointer-events: auto; }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; margin: 18px 0; color: #aaa; font-weight: bold; font-size: 14px; pointer-events: auto; }
+        
+        /* Menu Check Buttons */
+        .switch-btn { background: #333; color: #7f7f7f; border: 2px solid #555; padding: 8px 14px; cursor: pointer; border-radius: 6px; font-weight: bold; width: 80px; pointer-events: auto; font-family: monospace; }
+        .switch-btn.on { background: #8a0303; color: #fff; border-color: #ff0000; }
+        .start-btn { background: #5a0202; color: #ccc; border: 2px solid #8a0303; padding: 14px 30px; font-size: 18px; cursor: pointer; border-radius: 6px; font-weight: bold; margin-top: 20px; width: 100%; pointer-events: auto; font-family: monospace; }
+        .start-btn:active { background: #8a0303; color: #fff; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui-layer">
+        <div class="hud-text">
+            DAYS LEFT: 5<br>
+            <span id="weapon-hud" style="color:#00ff00; font-size:12px; display:block;">AMMO: 0</span>
+            <span id="obj-text" style="color:#aaa; font-size:13px; display:block; margin-top:5px;">OBJECTIVE: LOCATE THE WOODEN BARRICADE</span>
+        </div>
+        
+        <div id="ticker">[SYSTEM] Welcome. Tap the custom mod options below!</div>
+
+        <!-- Left Movement Controls Array -->
+        <div id="move-pad" class="control-pad">
+            <div></div><div class="btn" id="btn-w">▲</div><div></div>
+            <div class="btn" id="btn-a">◀</div><div class="btn" id="btn-s">▼</div><div class="btn" id="btn-d">▶</div>
+        </div>
+
+        <!-- Actions panel -->
+        <div id="action-tray">
+            <div id="break-btn" class="btn action-btn">🪓 BARRICADE</div>
+            <div id="hide-btn" class="btn action-btn">🚪 HIDE</div>
+            <div id="shoot-btn" class="btn action-btn">⚡ FIRE GUN</div>
+            <div id="flash-btn" class="btn action-btn">🔦 LIGHT ON</div>
+        </div>
+
+        <!-- Right View Direction Rotation Controls -->
+        <div id="look-pad" class="control-pad">
+            <div></div><div></div><div></div>
+            <div class="btn" id="btn-rot-l">↺</div><div></div><div class="btn" id="btn-rot-r">↻</div>
+        </div>
+    </div>
+
+    <!-- Interactive Options Panel Overlay -->
+    <div id="main-menu" class="overlay">
+        <div class="menu-box">
+            <h2 style="letter-spacing: 2px; margin-bottom: 5px;">GRANNY 3 CUSTOM</h2>
+            <p style="color:#555; font-size:11px; margin-bottom:20px;">MULTIPLAYER LOBBY SIMULATOR</p>
+            
+            <div class="setting-row">
+                <span>GRANDPA AI:</span>
+                <button id="opt-grandpa" class="switch-btn on">ON</button>
+            </div>
+            <div class="setting-row">
+                <span>HIDING SPOTS:</span>
+                <button id="opt-hiding" class="switch-btn on">ON</button>
+            </div>
+            <div class="setting-row">
+                <span>STUNGUN DROPS:</span>
+                <button id="opt-stungun" class="switch-btn on">ON</button>
+            </div>
+
+            <button id="main-enter-btn" class="start-btn">ENTER HOUSE</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize); resize();
+
+    // Tweaking Parameters Matrix
+    let config = { grandpa: true, hiding: true, stungun: true };
+
+    const mapSize = 12;
+    let map = [,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+        [1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    const tileSize = 64;
+
+    // Entities Vector Setup
+    let player = { x: 96, y: 96, angle: 0, speed: 0.05, rotSpeed: 0.04, hasKey: false, hidden: false, ammo: 0 };
+    let flashlightOn = true;
+    let barricadeHP = 3;
+
+    let granny = { x: 8.5, y: 8.5, speed: 0.023, stun: 0 };
+    let grandpa = { x: 1.5, y: 8.5, speed: 0.018, stun: 0 };
+
+    function setTicker(text) { document.getElementById('ticker').innerText = text; }
+
+    // --- ZERO-DELAY INTERACTION ATTACHMENT FUNCTION ---
+    // Links mouse and phone touches cleanly to a target block immediately
+    function bindImmediateEvent(elementId, callbackFunc) {
+        const targetElement = document.getElementById(elementId);
+        if (!targetElement) return;
+        
+        // Triggers instantly for phones
+        targetElement.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            callbackFunc();
+        }, { passive: false });
+        
+        // Triggers instantly for computers
+        targetElement.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            callbackFunc();
+        });
+    }
+
+    // Connect Menu Switching Interactions
+    bindImmediateEvent('opt-grandpa', () => updateMenuFlag('grandpa'));
+    bindImmediateEvent('opt-hiding', () => updateMenuFlag('hiding'));
+    bindImmediateEvent('opt-stungun', () => updateMenuFlag('stungun'));
+    bindImmediateEvent('main-enter-btn', () => launchGameWorld());
+
+    function updateMenuFlag(key) {
+        config[key] = !config[key];
+        const btn = document.getElementById(`opt-${key}`);
+        btn.innerText = config[key] ? "ON" : "OFF";
+        if (config[key]) btn.classList.add('on'); else btn.classList.remove('on');
+    }
+
+    function launchGameWorld() {
+        document.getElementById('main-menu').classList.add('hidden');
+        setTicker("[GAME RUNNING] Avoid entities and find your way out!");
+        if(!config.hiding) { map[7][1] = 0; }
+        if(!config.stungun) { map[7][9] = 0; }
+        gameLoop();
+    }
+
+    // Keyboard mappings matrix
+    let keys = {};
+    window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    // D-Pad Touch Actions Processing Mappings
+    const pads = [
+        { id: 'btn-w', key: 'w' }, { id: 'btn-s', key: 's' },
+        { id: 'btn-a', key: 'a' }, { id: 'btn-d', key: 'd' },
+      
